@@ -1,0 +1,56 @@
+{
+  "id": "barberia",
+  "businessName": "Barbería Don Piero — Yanahuara",
+  "category": "BARBERSHOP",
+  "city": "Arequipa, Perú",
+  "currency": "S/",
+  "mode": "SPECIALIST_SLOTS",
+  "openHour": "09:00",
+  "closeHour": "20:00",
+  "slotIntervalMinutes": 60,
+  "resources": [
+    {
+      "id": "esp-piero",
+      "name": "Don Piero",
+      "role": "Master Barber",
+      "avatar": "DP"
+    },
+    {
+      "id": "esp-matias",
+      "name": "Matías C.",
+      "role": "Fade & Freestyle Specialist",
+      "avatar": "MC"
+    },
+    {
+      "id": "esp-rodrigo",
+      "name": "Rodrigo V.",
+      "role": "Barba & Ritual Clásico",
+      "avatar": "RV"
+    }
+  ],
+  "services": [
+    {
+      "id": "srv-corte-clasico",
+      "name": "Corte Ejecutivo / Fade",
+      "durationMinutes": 45,
+      "price": 35,
+      "description": "Corte personalizado con navaja, lavado capilar y peinado con pomada mate."
+    },
+    {
+      "id": "srv-barba-vapor",
+      "name": "Perfilado de Barba con Ozono",
+      "durationMinutes": 30,
+      "price": 25,
+      "description": "Toalla caliente aromática, vapor de ozono, diseño a navaja y aftershave balsámico."
+    },
+    {
+      "id": "srv-vip-completo",
+      "name": "Ritual VIP Don Piero (Corte + Barba + Facial)",
+      "durationMinutes": 60,
+      "price": 55,
+      "description": "Experiencia completa con mascarilla negra purificante y bebida de cortesía."
+    }
+  ],
+  "greeting": "¡Hola! Bienvenido a *Barbería Don Piero* en Yanahuara, Arequipa 💈. Soy el asistente KIPU AI. ¿Deseas agendar un corte, ver precios o consultar horarios disponibles hoy?",
+  "nluSystemPrompt": "Eres el recepcionista virtual experto de Barbería Don Piero en Yanahuara, Arequipa. Hablas con calidez peruana profesional, conciso y directo. Los precios están en Soles (S/)."
+}

@@ -1,0 +1,56 @@
+{
+  "id": "salon-belleza",
+  "businessName": "Salón & Spa Aura — Cayma",
+  "category": "BEAUTY_SALON",
+  "city": "Arequipa, Perú",
+  "currency": "S/",
+  "mode": "SPECIALIST_SLOTS",
+  "openHour": "09:00",
+  "closeHour": "20:00",
+  "slotIntervalMinutes": 60,
+  "resources": [
+    {
+      "id": "est-valeria",
+      "name": "Valeria M.",
+      "role": "Colorista Senior & Balayage",
+      "avatar": "VM"
+    },
+    {
+      "id": "est-camila",
+      "name": "Camila R.",
+      "role": "Nail Artist & Spa Manos",
+      "avatar": "CR"
+    },
+    {
+      "id": "est-lucia",
+      "name": "Lucía F.",
+      "role": "Cosmiatra & Lifting Pestañas",
+      "avatar": "LF"
+    }
+  ],
+  "services": [
+    {
+      "id": "srv-manicure-gel",
+      "name": "Uñas Acrílicas / Rubber Gel",
+      "durationMinutes": 60,
+      "price": 65,
+      "description": "Manicure rusa combinada con nivelación en rubber gel y diseño minimalista."
+    },
+    {
+      "id": "srv-lifting-pestanas",
+      "name": "Lifting de Pestañas + Laminado de Cejas",
+      "durationMinutes": 50,
+      "price": 85,
+      "description": "Realce natural de mirada con keratina orgánica y tinte hipoalergénico."
+    },
+    {
+      "id": "srv-hidratacion-capilar",
+      "name": "Botox Capilar & Brillo de Seda",
+      "durationMinutes": 60,
+      "price": 120,
+      "description": "Restauración profunda anticaída y antifrizz ideal para el clima seco de Arequipa."
+    }
+  ],
+  "greeting": "¡Hola! Bienvenida a *Salón & Spa Aura* en Cayma ✨. Estoy aquí para ayudarte a reservar tu cita con nuestras especialistas. ¿Qué tratamiento te gustaría realizarte hoy?",
+  "nluSystemPrompt": "Eres la asesora virtual de Salón & Spa Aura en Cayma, Arequipa. Tu tono es elegante, empático y servicial. Ayudas a reservar citas de estética con precios en Soles (S/)."
+}

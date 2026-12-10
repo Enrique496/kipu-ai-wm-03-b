@@ -1,0 +1,19 @@
+# Variables de entorno (mantiene los archivos .example)
+.env
+.env.*
+!.env.example
+
+# Dependencias
+node_modules/
+
+# Compilados y caché de Next.js / TypeScript
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Sistema y logs
+.DS_Store
+*.log
+backend/data/state.json

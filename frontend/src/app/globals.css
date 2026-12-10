@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Escala de grises minerales (cero blanco puro) */
+  --bg-canvas: #dce2df;
+  --bg-surface: #eef2f0;
+  --bg-mist: #e1e8e4;
+  --border-edge: #c6d1cc;
+
+  /* Verdes originales: Botanical Forest & Luminous Mint */
+  --forest-950: #071e1a;
+  --forest-900: #0c2e28;
+  --forest-800: #0d4a3e;
+  --forest-700: #136353;
+
+  --mint-500: #0f9d7a;
+  --mint-400: #1fd1a5;
+  --mint-300: #6ee7c7;
+
+  /* Tipografía carbón bosque */
+  --ink-900: #0f211d;
+  --ink-600: #465954;
+  --ink-400: #72857f;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-900);
+}
+
+/* Tarjeta Hero oscura de contraste focal (idéntica a la referencia) */
+.hero-forest-card {
+  background-color: var(--forest-950);
+  background-image:
+    radial-gradient(circle at 78% 22%, rgba(31, 209, 165, 0.22), transparent 48%),
+    radial-gradient(circle at 15% 85%, rgba(13, 74, 62, 0.45), transparent 55%);
+  color: #f4faf8;
+  border: 1px solid rgba(31, 209, 165, 0.2);
+}
+
+.shadow-card {
+  box-shadow: 0 1px 2px rgba(7, 30, 26, 0.05), 0 6px 16px -6px rgba(7, 30, 26, 0.07);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #b5c2bc;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #93a39c;
+}

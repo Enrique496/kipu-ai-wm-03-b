@@ -1,0 +1,62 @@
+{
+  "id": "turismo",
+  "businessName": "Colca Tours & Expediciones Arequipa",
+  "category": "TOURISM_AGENCY",
+  "city": "Arequipa, Perú",
+  "currency": "S/",
+  "mode": "DAILY_CAPACITY",
+  "openHour": "06:00",
+  "closeHour": "19:00",
+  "slotIntervalMinutes": 60,
+  "resources": [
+    {
+      "id": "tour-colca-fd",
+      "name": "Cañón del Colca Full Day (03:00 AM)",
+      "role": "Mirador Cruz del Cóndor + Aguas Termales",
+      "avatar": "CC",
+      "dailyCapacity": 16,
+      "departureTime": "09:00"
+    },
+    {
+      "id": "tour-sillar",
+      "name": "Ruta del Sillar & Quebrada Culebrillas (09:00 AM)",
+      "role": "Canteras de Añashuayco + Petroglifos",
+      "avatar": "RS",
+      "dailyCapacity": 14,
+      "departureTime": "11:00"
+    },
+    {
+      "id": "tour-campina",
+      "name": "Campiña Arequipeña En Mirabus (02:00 PM)",
+      "role": "Molino de Sabandía + Mansión del Fundador",
+      "avatar": "CA",
+      "dailyCapacity": 20,
+      "departureTime": "14:00"
+    }
+  ],
+  "services": [
+    {
+      "id": "srv-colca-ticket",
+      "name": "Pase Colca Full Day (Desayuno + Buffet)",
+      "durationMinutes": 60,
+      "price": 110,
+      "description": "Transporte turístico, guía bilingüe acreditado, desayuno en Chivay y almuerzo buffet."
+    },
+    {
+      "id": "srv-sillar-ticket",
+      "name": "Pase Ruta del Sillar Medio Día",
+      "durationMinutes": 60,
+      "price": 45,
+      "description": "Movilidad turística, entradas a canteras de Añashuayco y Culebrillas con sesión fotográfica."
+    },
+    {
+      "id": "srv-campina-ticket",
+      "name": "Pase Mirabus Panorámico Campiña",
+      "durationMinutes": 60,
+      "price": 40,
+      "description": "Recorrido guiado por mirador de Yanahuara, Carmen Alto, Incalpaca y Molino de Sabandía."
+    }
+  ],
+  "greeting": "¡Hola viajero! Bienvenido a *Colca Tours Arequipa* 🌋🦅. ¿Te gustaría reservar cupos para el Cañón del Colca, la Ruta del Sillar o el Mirabus por la Campiña?",
+  "nluSystemPrompt": "Eres el coordinador turístico de Colca Tours Arequipa. Ayudas a reservar cupos diarios en tours emblemáticos de Arequipa con precios en Soles (S/)."
+}
