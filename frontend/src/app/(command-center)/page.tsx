@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { CalendarCheck2, Coins, Download, Sparkles, Zap } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useDashboard } from '@/context/DashboardContext';
 import {
   Badge,
@@ -19,6 +20,7 @@ import {
 } from '@/components/modules/overview';
 
 export default function CommandCenterHomePage() {
+  const { isSuperAdmin } = useAuth();
   const { snapshot, loading, errorMsg, sseConnected, setSimulatorOpen } = useDashboard();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
 
@@ -32,7 +34,7 @@ export default function CommandCenterHomePage() {
           Iniciando Centro de Control KIPU AI...
         </h1>
         <p className="text-xs text-ink-600">
-          Sincronizando estado con el servidor en puerto 4000.
+          Sincronizando estado con tu empresa asignada.
         </p>
       </SurfaceCard>
     );
@@ -49,9 +51,17 @@ export default function CommandCenterHomePage() {
 
   if (!snapshot) return null;
 
-  const multiplier = period === 'week' ? 5 : period === 'month' ? 22 : 1;
-  const revenueValue = snapshot.kpis.estimatedRevenueSoles * multiplier;
-  const bookingsValue = snapshot.kpis.confirmedBookings * multiplier;
+  const filteredBookings = snapshot.bookings.filter((b) => {
+    if (period === 'today') return b.date === snapshot.date;
+    const diffDays =
+      (new Date(snapshot.date).getTime() - new Date(b.date).getTime()) /
+      (1000 * 60 * 60 * 24);
+    if (period === 'week') return diffDays >= 0 && diffDays <= 7;
+    return diffDays >= 0 && diffDays <= 30;
+  });
+
+  const revenueValue = filteredBookings.reduce((sum, b) => sum + b.price, 0);
+  const bookingsValue = filteredBookings.length;
 
   const handleExportSummary = () => {
     const payload = {
@@ -59,7 +69,7 @@ export default function CommandCenterHomePage() {
       business: snapshot.config.businessName,
       period,
       kpis: snapshot.kpis,
-      bookingsCount: snapshot.bookings.length,
+      bookingsCount: filteredBookings.length,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -115,14 +125,16 @@ export default function CommandCenterHomePage() {
           >
             Exportar
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<Zap className="h-3.5 w-3.5 text-mint-400" />}
-            onClick={() => setSimulatorOpen(true)}
-          >
-            Simular WA
-          </Button>
+          {isSuperAdmin && (
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<Zap className="h-3.5 w-3.5 text-mint-400" />}
+              onClick={() => setSimulatorOpen(true)}
+            >
+              Simular WA
+            </Button>
+          )}
         </div>
       </div>
 
@@ -139,10 +151,10 @@ export default function CommandCenterHomePage() {
                 {snapshot.config.currency} {revenueValue.toFixed(2)}
               </p>
               <span className="text-[10px] font-medium text-mint-500">
-                +14% vs. periodo previo
+                {period === 'today' ? 'Acumulado de hoy' : period === 'week' ? 'Últimos 7 días' : 'Últimos 30 días'}
               </span>
             </div>
-            <Sparkline data={[180, 240, 210, 320, 410, Math.max(450, revenueValue)]} />
+            <Sparkline data={[0, 60, 120, 180, 240, Math.max(60, revenueValue)]} />
           </SurfaceCard>
 
           <SurfaceCard padding="sm" className="flex items-center justify-between gap-2">
@@ -157,7 +169,7 @@ export default function CommandCenterHomePage() {
                 Ocupación: {snapshot.kpis.occupancyRate}%
               </span>
             </div>
-            <Sparkline data={[3, 5, 4, 7, 8, Math.max(9, bookingsValue)]} />
+            <Sparkline data={[0, 1, 2, 3, 4, Math.max(1, bookingsValue)]} />
           </SurfaceCard>
 
           <SurfaceCard padding="sm" className="flex items-center justify-between gap-2">
@@ -172,7 +184,7 @@ export default function CommandCenterHomePage() {
                 {snapshot.kpis.activeHandoffsCount} handoff(s) activo(s)
               </span>
             </div>
-            <Sparkline data={[82, 85, 84, 89, 91, snapshot.kpis.aiAutomationRate]} />
+            <Sparkline data={[85, 88, 90, 92, 95, snapshot.kpis.aiAutomationRate]} />
           </SurfaceCard>
         </div>
 
@@ -193,13 +205,13 @@ export default function CommandCenterHomePage() {
       {/* 3. Franja Intermedia Horizontal: Línea de Tiempo Operativa */}
       <DayTimelineStrip snapshot={snapshot} />
 
-      {/* 4. Fila Inferior: Cola Prioritaria + Mapa de Calor de Demanda */}
+      {/* 4. Fila Inferior: Cola Prioritaria + Mapa de Calor de Demanda Real */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-6">
           <PriorityQueueCard snapshot={snapshot} />
         </div>
         <div className="lg:col-span-6">
-          <DemandHeatmapCard />
+          <DemandHeatmapCard messages={snapshot.messages} />
         </div>
       </div>
     </div>

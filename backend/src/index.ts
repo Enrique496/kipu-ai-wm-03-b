@@ -2,21 +2,21 @@ import 'dotenv/config';
 import { StorageProvider } from './db/storageProvider';
 import dns from 'node:dns';
 dns.setDefaultResultOrder('ipv4first');
-import express, { Response } from 'express';
+import express from 'express';
 import cors from 'cors';
-import fs from 'fs';
-import path from 'path';
 import { BookingEngine } from './engine/bookingEngine';
 import { HandoffManager } from './engine/handoffManager';
 import { NluRouter } from './engine/nluRouter';
 import { getWhatsAppProvider } from './adapters/whatsapp';
 import { createWebhookRoutes } from './routes/webhook.routes';
 import { createDashboardRoutes } from './routes/dashboard.routes';
+import { createAuthRoutes } from './routes/auth.routes';
+import { broadcastToTenant } from './middleware/tenantSseBus';
 import {
   Booking,
   ChatMessage,
+  ConversationSummary,
   HandoffRecord,
-  PersistedState,
   VerticalConfig,
   VerticalId,
 } from './types';
@@ -24,7 +24,16 @@ import {
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
 
-app.use(cors());
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
+  : true;
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
+  })
+);
 app.use(express.json());
 
 const storage = new StorageProvider();
@@ -63,6 +72,7 @@ function registerSseClient(res: express.Response): void {
     sseClients.delete(res);
   });
 }
+
 function buildSsePayload() {
   const config = loadConfig(state.activeVertical);
   const date = bookingEngine.getTodayDateString();
@@ -120,6 +130,87 @@ function resolveTargetVertical(payload: {
   }
 
   return storage.resolveVerticalByPhoneNumberId(payload.phoneNumberId?.trim());
+}
+
+function emitTenantSnapshot(tenantId: VerticalId): void {
+  const config = loadConfig(tenantId);
+  const date = bookingEngine.getTodayDateString();
+  const schedule = bookingEngine.getScheduleMatrix(config, date);
+  const activeBookings = state.bookings.filter(
+    (b) => b.verticalId === tenantId && b.status === 'CONFIRMED'
+  );
+  const verticalMessages = state.messages.filter((m) => m.verticalId === tenantId);
+  const activeHandoffs = handoffManager.getActiveHandoffs(tenantId);
+  const handoffMap = new Map(activeHandoffs.map((h) => [h.phone, h]));
+
+  const convMap = new Map<string, ConversationSummary>();
+  for (const msg of verticalMessages) {
+    const cleanPhone = msg.customerPhone.replace(/\D/g, '');
+    const existing = convMap.get(cleanPhone);
+    const handoff = handoffMap.get(cleanPhone);
+
+    if (!existing) {
+      convMap.set(cleanPhone, {
+        customerPhone: cleanPhone,
+        customerName: msg.customerName || `Cliente ${cleanPhone.slice(-4)}`,
+        lastMessage: msg.text,
+        lastSender: msg.sender,
+        lastTimestamp: msg.timestamp,
+        messageCount: 1,
+        leadScore: msg.leadScore,
+        leadTemperature: msg.leadTemperature,
+        handoffActive: Boolean(handoff),
+        handoffReason: handoff?.reason,
+      });
+    } else {
+      existing.messageCount += 1;
+      existing.lastMessage = msg.text;
+      existing.lastSender = msg.sender;
+      existing.lastTimestamp = msg.timestamp;
+      if (msg.customerName && msg.sender === 'CUSTOMER') {
+        existing.customerName = msg.customerName;
+      }
+      if (typeof msg.leadScore === 'number') {
+        existing.leadScore = msg.leadScore;
+        existing.leadTemperature = msg.leadTemperature;
+      }
+      existing.handoffActive = Boolean(handoff);
+      existing.handoffReason = handoff?.reason;
+    }
+  }
+
+  const conversations = Array.from(convMap.values()).sort(
+    (a, b) => new Date(b.lastTimestamp).getTime() - new Date(a.lastTimestamp).getTime()
+  );
+
+  const totalRevenue = activeBookings.reduce((sum, b) => sum + b.price, 0);
+  const totalSlots = schedule.reduce((sum, s) => sum + s.totalCapacity, 0);
+  const availableSlots = schedule.reduce((sum, s) => sum + s.remainingCapacity, 0);
+  const occupancyRate =
+    totalSlots > 0 ? Math.round(((totalSlots - availableSlots) / totalSlots) * 100) : 0;
+
+  broadcastToTenant(tenantId, {
+    activeVertical: tenantId,
+    config,
+    date,
+    kpis: {
+      confirmedBookings: activeBookings.length,
+      estimatedRevenueSoles: totalRevenue,
+      occupancyRate,
+      activeHandoffsCount: activeHandoffs.length,
+      activeConversationsCount: conversations.length,
+      aiAutomationRate:
+        verticalMessages.length > 0
+          ? Math.max(70, 100 - activeHandoffs.length * 8)
+          : 100,
+    },
+    schedule,
+    bookings: activeBookings,
+    messages: verticalMessages.slice(-150),
+    conversations,
+    handoffs: activeHandoffs,
+    whatsappDriver: getWhatsAppProvider().getDriverName(),
+  });
 }
 
 // Orquestador Conversacional End-to-End (Multi-Tenant + Memoria 4 Turnos + BANT + Handoff)
@@ -208,6 +299,7 @@ async function processIncomingWhatsAppMessage(payload: {
   if (handoffManager.isPaused(config.id, cleanPhone)) {
     persistState();
     broadcastState();
+    emitTenantSnapshot(config.id);
     return {
       replyText: '[IA en pausa por Human Handoff activo — Esperando respuesta del operador]',
       pausedByHandoff: true,
@@ -346,7 +438,9 @@ async function processIncomingWhatsAppMessage(payload: {
   state.messages.push(botMsg);
   persistState();
   broadcastState();
-if (!nlu.arcoOptOut) {
+  emitTenantSnapshot(config.id);
+
+  if (!nlu.arcoOptOut) {
     nluRouter.triggerAsyncBant({
       text: payload.text,
       replyText,
@@ -380,13 +474,16 @@ if (!nlu.arcoOptOut) {
         }
         persistState();
         broadcastState();
+        emitTenantSnapshot(config.id);
       },
     });
   }
+
   return { replyText, pausedByHandoff: false };
 }
 
 // Montaje de rutas
+app.use('/api/auth', createAuthRoutes());
 app.use('/api/webhooks', createWebhookRoutes(processIncomingWhatsAppMessage));
 app.use(
   '/api/dashboard',
@@ -412,6 +509,13 @@ app.get('/privacy', (_req, res) => {
   res
     .status(200)
     .send('<h1>Política de Privacidad — KIPU AI</h1><p>Tratamiento de datos exclusivamente para gestión de citas mediante WhatsApp Business API.</p>');
+});
+app.get('/health', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'kipu-ai-wm03b',
+    timestamp: new Date().toISOString(),
+  });
 });
 
 storage.init().then(() => {

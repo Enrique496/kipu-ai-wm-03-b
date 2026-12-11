@@ -9,16 +9,18 @@ import React, {
   useState,
 } from 'react';
 import {
-  cancelBookingById,
-  createQuickSlotBooking,
-  fetchInitialState,
-  sendHumanAgentReply,
-  sendSimulatedWhatsAppMessage,
-  subscribeToDashboardStream,
+  cancelBooking as apiCancelBooking,
+  fetchDashboardState,
+  quickBookSlot as apiQuickBookSlot,
+  requestSseStreamUrl,
+  saveTenantConfig as apiSaveTenantConfig,
+  sendAgentReply as apiSendAgentReply,
+  simulateCustomerMessage as apiSimulateCustomerMessage,
   switchVertical,
-  toggleHumanHandoff,
+  toggleCustomerHandoff as apiToggleCustomerHandoff,
 } from '@/lib/api';
-import { DashboardSnapshot, VerticalId } from '@/lib/types';
+import { DashboardSnapshot, VerticalConfig, VerticalId } from '@/lib/types';
+import { useAuth } from './AuthContext';
 
 interface DashboardContextValue {
   snapshot: DashboardSnapshot | null;
@@ -52,12 +54,21 @@ interface DashboardContextValue {
     pax?: number;
   }) => Promise<void>;
   cancelBooking: (bookingId: string) => Promise<void>;
+  saveConfig: (config: Partial<VerticalConfig>) => Promise<void>;
   refreshSnapshot: () => Promise<void>;
 }
 
 const DashboardContext = createContext<DashboardContextValue | undefined>(undefined);
 
 export function DashboardProvider({ children }: { children: React.ReactNode }) {
+  const {
+    user,
+    loading: authLoading,
+    activeTenantId,
+    isSuperAdmin,
+    selectTenant,
+  } = useAuth();
+
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [sseConnected, setSseConnected] = useState(false);
@@ -66,8 +77,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [qrModalOpen, setQrModalOpen] = useState(false);
 
   const refreshSnapshot = useCallback(async () => {
+    if (!user || !activeTenantId) return;
     try {
-      const initial = await fetchInitialState();
+      const initial = await fetchDashboardState(activeTenantId);
       setSnapshot(initial);
       setErrorMsg(null);
     } catch (err) {
@@ -79,28 +91,81 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user, activeTenantId]);
 
+  // Suscripción SSE aislada por tenantId mediante tickets de un solo uso
   useEffect(() => {
+    if (authLoading) return;
+
+    if (!user || !activeTenantId) {
+      setSnapshot(null);
+      setSseConnected(false);
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let eventSource: EventSource | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    setLoading(true);
     refreshSnapshot();
 
-    const unsubscribe = subscribeToDashboardStream(
-      (liveData) => {
-        setSnapshot(liveData);
-        setSseConnected(true);
-        setErrorMsg(null);
-        setLoading(false);
-      },
-      () => {
-        setSseConnected(false);
+    const connectIsolatedStream = async () => {
+      try {
+        const streamUrl = await requestSseStreamUrl(activeTenantId);
+        if (cancelled) return;
+
+        eventSource = new EventSource(streamUrl);
+
+        eventSource.onopen = () => {
+          if (!cancelled) {
+            setSseConnected(true);
+            setErrorMsg(null);
+          }
+        };
+
+        eventSource.onmessage = (event) => {
+          if (cancelled) return;
+          try {
+            const liveData = JSON.parse(event.data) as DashboardSnapshot;
+            setSnapshot(liveData);
+            setSseConnected(true);
+            setErrorMsg(null);
+            setLoading(false);
+          } catch {
+            // Ignorar tramas malformadas
+          }
+        };
+
+        eventSource.onerror = () => {
+          eventSource?.close();
+          if (!cancelled) {
+            setSseConnected(false);
+            // Solicitar un nuevo ticket limpio tras 4s (los tickets son de 1 solo uso)
+            retryTimer = setTimeout(connectIsolatedStream, 4000);
+          }
+        };
+      } catch {
+        if (!cancelled) {
+          setSseConnected(false);
+          retryTimer = setTimeout(connectIsolatedStream, 5000);
+        }
       }
-    );
+    };
 
-    return () => unsubscribe();
-  }, [refreshSnapshot]);
+    connectIsolatedStream();
 
-  // Atajo global Ctrl + K para abrir/cerrar el Simulador WhatsApp desde cualquier ruta
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      eventSource?.close();
+    };
+  }, [authLoading, user, activeTenantId, refreshSnapshot]);
+
+  // Atajo Ctrl + K habilitado exclusivamente para SUPER_ADMIN
   useEffect(() => {
+    if (!isSuperAdmin) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -109,26 +174,31 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isSuperAdmin]);
 
-  const selectVertical = useCallback(async (verticalId: VerticalId) => {
-    const raw = await switchVertical(verticalId);
-    const nextSnapshot =
-      raw && typeof raw === 'object' && 'snapshot' in raw
-        ? (raw as unknown as { snapshot: DashboardSnapshot }).snapshot
-        : raw;
+  const selectVertical = useCallback(
+    async (verticalId: VerticalId) => {
+      if (!isSuperAdmin) return;
+      await selectTenant(verticalId);
+      const raw = await switchVertical(verticalId);
+      const nextSnapshot =
+        raw && typeof raw === 'object' && 'snapshot' in raw
+          ? (raw as unknown as { snapshot: DashboardSnapshot }).snapshot
+          : raw;
 
-    if (nextSnapshot && nextSnapshot.config) {
-      setSnapshot(nextSnapshot);
-    } else {
-      const fresh = await fetchInitialState();
-      setSnapshot(fresh);
-    }
-  }, []);
+      if (nextSnapshot && nextSnapshot.config) {
+        setSnapshot(nextSnapshot);
+      } else {
+        const fresh = await fetchDashboardState(verticalId);
+        setSnapshot(fresh);
+      }
+    },
+    [isSuperAdmin, selectTenant]
+  );
 
   const simulateCustomerMessage = useCallback(
     async (payload: { phone: string; name: string; text: string }) => {
-      const res = await sendSimulatedWhatsAppMessage(payload);
+      const res = await apiSimulateCustomerMessage(payload);
       if (res?.snapshot) setSnapshot(res.snapshot);
       return res
         ? { replyText: res.replyText, pausedByHandoff: res.pausedByHandoff }
@@ -139,14 +209,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const sendAgentReply = useCallback(
     async (payload: { phone: string; name: string; text: string }) => {
-      const res = await sendHumanAgentReply(payload);
+      const res = await apiSendAgentReply(payload);
       if (res?.snapshot) setSnapshot(res.snapshot);
     },
     []
   );
 
   const setCustomerHandoff = useCallback(async (phone: string, active: boolean) => {
-    const updated = await toggleHumanHandoff(phone, active);
+    const updated = await apiToggleCustomerHandoff(phone, active);
     if (updated) setSnapshot(updated);
   }, []);
 
@@ -159,14 +229,19 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       serviceId?: string;
       pax?: number;
     }) => {
-      const res = await createQuickSlotBooking(payload);
+      const res = await apiQuickBookSlot(payload);
       if (res?.snapshot) setSnapshot(res.snapshot);
     },
     []
   );
 
   const cancelBooking = useCallback(async (bookingId: string) => {
-    const res = await cancelBookingById(bookingId);
+    const res = await apiCancelBooking(bookingId);
+    if (res?.snapshot) setSnapshot(res.snapshot);
+  }, []);
+
+  const saveConfig = useCallback(async (config: Partial<VerticalConfig>) => {
+    const res = await apiSaveTenantConfig(config);
     if (res?.snapshot) setSnapshot(res.snapshot);
   }, []);
 
@@ -213,6 +288,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setCustomerHandoff,
         quickBookSlot,
         cancelBooking,
+        saveConfig,
         refreshSnapshot,
       }}
     >

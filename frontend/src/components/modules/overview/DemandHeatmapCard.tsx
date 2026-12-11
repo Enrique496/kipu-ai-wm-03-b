@@ -1,22 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { SurfaceCard } from '@/components/ui';
+import { ChatMessage } from '@/lib/types';
 import { cn } from '@/lib/cn';
 
 const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const SLOTS = ['09h', '11h', '13h', '15h', '17h', '19h'];
-
-// Intensidad 0..4 por día y franja horaria
-const MATRIX: number[][] = [
-  [1, 2, 2, 3, 4, 2],
-  [1, 2, 1, 3, 3, 2],
-  [2, 3, 2, 3, 4, 3],
-  [1, 2, 3, 4, 4, 2],
-  [2, 3, 3, 4, 4, 3],
-  [3, 4, 4, 4, 3, 2],
-  [1, 1, 2, 1, 1, 0],
-];
 
 const LEVEL_CLASSES = [
   'bg-mist border-edge',
@@ -26,7 +16,44 @@ const LEVEL_CLASSES = [
   'bg-forest-950 border-forest-950',
 ];
 
-export function DemandHeatmapCard() {
+interface DemandHeatmapCardProps {
+  messages?: ChatMessage[];
+}
+
+export function DemandHeatmapCard({ messages = [] }: DemandHeatmapCardProps) {
+  const { matrix, totalInbound } = useMemo(() => {
+    const counts: number[][] = Array.from({ length: 7 }, () =>
+      Array(SLOTS.length).fill(0)
+    );
+    let inbound = 0;
+
+    for (const msg of messages) {
+      if (msg.sender !== 'CUSTOMER') continue;
+      const dt = new Date(msg.timestamp);
+      if (Number.isNaN(dt.getTime())) continue;
+
+      // Convertir getDay() (0=Dom..6=Sáb) a índice (0=Lun..6=Dom)
+      const dayIdx = (dt.getDay() + 6) % 7;
+      const hour = dt.getHours();
+      const slotIdx = Math.min(
+        Math.max(Math.floor((hour - 9) / 2), 0),
+        SLOTS.length - 1
+      );
+
+      counts[dayIdx][slotIdx] += 1;
+      inbound += 1;
+    }
+
+    const maxCount = Math.max(1, ...counts.flat());
+    const normalized = counts.map((row) =>
+      row.map((val) =>
+        val === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil((val / maxCount) * 4)))
+      )
+    );
+
+    return { matrix: normalized, totalInbound: inbound };
+  }, [messages]);
+
   return (
     <SurfaceCard padding="md" className="flex flex-col justify-between h-full">
       <div className="flex items-start justify-between gap-2 mb-3">
@@ -35,7 +62,9 @@ export function DemandHeatmapCard() {
             Mapa de Demanda Conversacional
           </h2>
           <p className="text-xs text-ink-400">
-            Concentración semanal de consultas por franja horaria.
+            {totalInbound > 0
+              ? `Distribución real sobre ${totalInbound} consulta(s) recibida(s).`
+              : 'Se completará automáticamente conforme ingresen consultas por WhatsApp.'}
           </p>
         </div>
 
@@ -68,11 +97,11 @@ export function DemandHeatmapCard() {
               </span>
             </div>
             {DAYS.map((day, colIdx) => {
-              const level = MATRIX[colIdx][rowIdx];
+              const level = matrix[colIdx][rowIdx];
               return (
                 <div
                   key={`${day}-${slot}`}
-                  title={`${day} ${slot} — Intensidad nivel ${level + 1}/5`}
+                  title={`${day} ${slot} — Nivel de actividad ${level}/4`}
                   className={cn(
                     'h-5 rounded-md border transition-transform hover:scale-105',
                     LEVEL_CLASSES[level]
