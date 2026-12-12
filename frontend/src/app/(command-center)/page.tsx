@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CalendarCheck2, Coins, Download, Sparkles, Zap } from 'lucide-react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  CalendarCheck2,
+  Coins,
+  Download,
+  Plus,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useDashboard } from '@/context/DashboardContext';
 import {
@@ -28,10 +37,10 @@ export default function CommandCenterHomePage() {
     return (
       <SurfaceCard className="max-w-md mx-auto mt-16 text-center space-y-2">
         <Badge tone="forest" dot>
-          CONECTANDO SSE
+          CONECTANDO
         </Badge>
         <h1 className="text-base font-bold text-ink-900">
-          Iniciando Centro de Control KIPU AI...
+          Iniciando Panel KIPU AI...
         </h1>
         <p className="text-xs text-ink-600">
           Sincronizando estado con tu empresa asignada.
@@ -51,6 +60,9 @@ export default function CommandCenterHomePage() {
 
   if (!snapshot) return null;
 
+  const isBarberClientView =
+    !isSuperAdmin && snapshot.activeVertical === 'barberia';
+
   const filteredBookings = snapshot.bookings.filter((b) => {
     if (period === 'today') return b.date === snapshot.date;
     const diffDays =
@@ -62,6 +74,8 @@ export default function CommandCenterHomePage() {
 
   const revenueValue = filteredBookings.reduce((sum, b) => sum + b.price, 0);
   const bookingsValue = filteredBookings.length;
+  const hasInteractions = (snapshot.messages?.length || 0) > 0;
+  const hasHandoffs = snapshot.kpis.activeHandoffsCount > 0;
 
   const handleExportSummary = () => {
     const payload = {
@@ -83,25 +97,37 @@ export default function CommandCenterHomePage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* 1. Cabecera Narrativa + Controles de Periodo */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
+          <div className="flex items-center gap-2 mb-1">
             <Badge tone={sseConnected ? 'success' : 'warning'} dot>
-              {sseConnected ? 'Operación estable en vivo' : 'Reconectando SSE'}
+              {sseConnected
+                ? isBarberClientView
+                  ? 'WhatsApp respondiendo en vivo'
+                  : 'Operación estable en vivo'
+                : 'Reconectando canal'}
             </Badge>
             <Badge tone="neutral" mono>
               {snapshot.date}
             </Badge>
           </div>
-          <h1 className="text-2xl font-bold text-ink-900 tracking-tight">
+          <h1 className="text-xl lg:text-2xl font-bold text-ink-900 tracking-tight">
             {snapshot.config.businessName}{' '}
-            <span className="font-normal text-ink-600">· Centro de Control</span>
+            <span className="font-normal text-ink-600">
+              · {isBarberClientView ? 'Panel Operativo' : 'Centro de Control'}
+            </span>
           </h1>
           <p className="text-xs text-ink-600 mt-0.5">
-            La IA resolvió el <strong>{snapshot.kpis.aiAutomationRate}%</strong> de interacciones ·{' '}
-            {snapshot.kpis.activeHandoffsCount > 0
+            {hasInteractions ? (
+              <>
+                La IA resolvió el <strong>{snapshot.kpis.aiAutomationRate}%</strong> de interacciones ·{' '}
+              </>
+            ) : (
+              <>Sin conversaciones registradas aún · </>
+            )}
+            {hasHandoffs
               ? `${snapshot.kpis.activeHandoffsCount} conversación(es) requieren atención humana.`
               : 'Sin derivaciones pendientes en cola.'}
           </p>
@@ -125,7 +151,7 @@ export default function CommandCenterHomePage() {
           >
             Exportar
           </Button>
-          {isSuperAdmin && (
+          {isSuperAdmin ? (
             <Button
               variant="primary"
               size="sm"
@@ -134,24 +160,43 @@ export default function CommandCenterHomePage() {
             >
               Simular WA
             </Button>
+          ) : (
+            <Link href="/schedule">
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus className="h-3.5 w-3.5 text-mint-400" />}
+              >
+                Cita rápida
+              </Button>
+            </Link>
           )}
         </div>
       </div>
 
-      {/* 2. Bloque Superior Asimétrico (3 KPIs Apilados + Hero Pulso + Copiloto IA) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      {/* 2. Bloque Superior Asimétrico (3 KPIs Apilados + Único Hero Oscuro + Copiloto Claro) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         {/* Columna Izquierda: 3 KPIs Apilados con Sparklines */}
-        <div className="lg:col-span-3 flex flex-col justify-between gap-3">
-          <SurfaceCard padding="sm" className="flex items-center justify-between gap-2">
+        <div className="lg:col-span-3 flex flex-col justify-between gap-2.5">
+          <SurfaceCard
+            padding="sm"
+            accent="mint"
+            className="flex items-center justify-between gap-2"
+          >
             <div>
               <p className="text-[11px] font-medium text-ink-600 flex items-center gap-1">
-                <Coins className="h-3.5 w-3.5 text-forest-800" /> Ingresos Automatizados
+                <Coins className="h-3.5 w-3.5 text-forest-800" />
+                {isBarberClientView ? 'Ingresos Agendados' : 'Ingresos Automatizados'}
               </p>
-              <p className="text-xl font-bold font-mono tabular-nums text-ink-900 mt-1">
+              <p className="text-xl font-bold font-mono tabular-nums text-ink-900 mt-0.5">
                 {snapshot.config.currency} {revenueValue.toFixed(2)}
               </p>
-              <span className="text-[10px] font-medium text-mint-500">
-                {period === 'today' ? 'Acumulado de hoy' : period === 'week' ? 'Últimos 7 días' : 'Últimos 30 días'}
+              <span className="text-[10px] font-semibold text-forest-800">
+                {period === 'today'
+                  ? 'Acumulado de hoy'
+                  : period === 'week'
+                  ? 'Últimos 7 días'
+                  : 'Últimos 30 días'}
               </span>
             </div>
             <Sparkline data={[0, 60, 120, 180, 240, Math.max(60, revenueValue)]} />
@@ -160,9 +205,10 @@ export default function CommandCenterHomePage() {
           <SurfaceCard padding="sm" className="flex items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-medium text-ink-600 flex items-center gap-1">
-                <CalendarCheck2 className="h-3.5 w-3.5 text-forest-800" /> Reservas Confirmadas
+                <CalendarCheck2 className="h-3.5 w-3.5 text-forest-800" />
+                {isBarberClientView ? 'Citas Confirmadas' : 'Reservas Confirmadas'}
               </p>
-              <p className="text-xl font-bold font-mono tabular-nums text-ink-900 mt-1">
+              <p className="text-xl font-bold font-mono tabular-nums text-ink-900 mt-0.5">
                 {bookingsValue}
               </p>
               <span className="text-[10px] font-medium text-ink-400">
@@ -172,28 +218,53 @@ export default function CommandCenterHomePage() {
             <Sparkline data={[0, 1, 2, 3, 4, Math.max(1, bookingsValue)]} />
           </SurfaceCard>
 
-          <SurfaceCard padding="sm" className="flex items-center justify-between gap-2">
+          <SurfaceCard
+            padding="sm"
+            accent={hasHandoffs ? 'amber' : 'none'}
+            className="flex items-center justify-between gap-2"
+          >
             <div>
               <p className="text-[11px] font-medium text-ink-600 flex items-center gap-1">
-                <Sparkles className="h-3.5 w-3.5 text-forest-800" /> Resolución Autónoma IA
+                {hasHandoffs ? (
+                  <AlertTriangle className="h-3.5 w-3.5 text-[#D97706]" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-forest-800" />
+                )}
+                {isBarberClientView ? 'Atención Automática IA' : 'Resolución Autónoma IA'}
               </p>
-              <p className="text-xl font-bold font-mono tabular-nums text-ink-900 mt-1">
-                {snapshot.kpis.aiAutomationRate}%
+              <p className="text-xl font-bold font-mono tabular-nums text-ink-900 mt-0.5">
+                {hasInteractions ? `${snapshot.kpis.aiAutomationRate}%` : '—'}
               </p>
-              <span className="text-[10px] font-medium text-ink-400">
-                {snapshot.kpis.activeHandoffsCount} handoff(s) activo(s)
+              <span
+                className={
+                  hasHandoffs
+                    ? 'text-[10px] font-semibold text-[#D97706]'
+                    : 'text-[10px] font-medium text-ink-400'
+                }
+              >
+                {hasHandoffs
+                  ? `${snapshot.kpis.activeHandoffsCount} esperando humano`
+                  : hasInteractions
+                  ? 'Sin derivaciones pendientes'
+                  : 'Sin chats en el periodo'}
               </span>
             </div>
-            <Sparkline data={[85, 88, 90, 92, 95, snapshot.kpis.aiAutomationRate]} />
+            <Sparkline
+              data={
+                hasInteractions
+                  ? [85, 88, 90, 92, 95, snapshot.kpis.aiAutomationRate]
+                  : [0, 0, 0, 0, 0, 0]
+              }
+            />
           </SurfaceCard>
         </div>
 
-        {/* Columna Central: Tarjeta Hero Oscura de Pulso Conversacional */}
+        {/* Columna Central: Único Bloque Hero Oscuro (#0D2E27) */}
         <div className="lg:col-span-5">
           <ConversationPulseHero snapshot={snapshot} period={period} />
         </div>
 
-        {/* Columna Derecha: Tarjeta Copiloto KIPU AI */}
+        {/* Columna Derecha: Copiloto en Superficie Clara con Acento Mint */}
         <div className="lg:col-span-4">
           <CopilotSummaryCard
             snapshot={snapshot}
@@ -206,7 +277,7 @@ export default function CommandCenterHomePage() {
       <DayTimelineStrip snapshot={snapshot} />
 
       {/* 4. Fila Inferior: Cola Prioritaria + Mapa de Calor de Demanda Real */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         <div className="lg:col-span-6">
           <PriorityQueueCard snapshot={snapshot} />
         </div>

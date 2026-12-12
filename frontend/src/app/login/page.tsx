@@ -32,7 +32,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Panel Izquierdo: Identidad de Marca KIPU AI */}
+        {/* Panel Izquierdo: Identidad de Marca KIPU AI (#0D2E27 + #0DF2B5) */}
         <SurfaceCard
           variant="hero"
           padding="lg"
@@ -40,39 +40,39 @@ export default function LoginPage() {
         >
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-xl bg-mint-400 text-forest-950 font-bold text-sm flex items-center justify-center">
+              <div className="h-9 w-9 rounded-xl bg-mint-400 text-forest-950 font-mono font-extrabold text-sm flex items-center justify-center shadow-[0_0_18px_rgba(13,242,181,0.28)]">
                 KP
               </div>
               <div>
-                <span className="font-bold text-white tracking-tight block leading-none">
+                <span className="font-bold text-[#F4F8F6] tracking-tight block leading-none">
                   KIPU AI
                 </span>
-                <span className="font-mono text-[10px] text-mint-300">
-                  OPERATIONAL COMMAND CENTER
+                <span className="font-mono text-[10px] text-mint-400/90">
+                  CENTRO DE CONTROL CONVERSACIONAL
                 </span>
               </div>
             </div>
 
-            <div className="pt-4 space-y-2">
+            <div className="pt-4 space-y-2.5">
               <Badge tone="darkMint" dot>
-                <Sparkles className="h-3 w-3" /> PLATAFORMA B2B MULTI-TENANT
+                <Sparkles className="h-3 w-3" /> ASISTENTE WHATSAPP 24/7
               </Badge>
-              <h1 className="text-2xl font-bold text-white leading-snug">
-                Automatización conversacional y agendamiento en tiempo real.
+              <h1 className="text-2xl font-bold text-[#F4F8F6] leading-snug">
+                Atención automática y reservas confirmadas en tiempo real.
               </h1>
-              <p className="text-xs text-emerald-100/75 leading-relaxed">
-                Cada empresa opera en un espacio aislado con su propio catálogo en Soles (S/), disponibilidad en vivo, calificación BANT y control de Human Handoff.
+              <p className="text-xs text-[#C5DDD5] leading-relaxed">
+                Gestiona tus horarios, catálogo en Soles (S/), chats de WhatsApp y seguimiento de clientes desde un espacio privado dedicado a tu negocio.
               </p>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-mint-400/15 space-y-2 text-[11px] text-emerald-100/75">
+          <div className="pt-4 border-t border-mint-400/15 space-y-2 text-[11px] text-[#C5DDD5]">
             <p className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-mint-400 shrink-0" />
-              Aislamiento estricto por empresa (PostgreSQL RLS + JWT)
+              Datos aislados por sucursal con acceso seguro por rol
             </p>
-            <p className="font-mono text-[10px] text-emerald-200/50">
-              Arequipa, Perú · WhatsApp Cloud API v21.0 & Evolution QR
+            <p className="font-mono text-[10px] text-[#8FB3A8]">
+              Arequipa, Perú · Integración oficial WhatsApp Cloud API
             </p>
           </div>
         </SurfaceCard>
@@ -124,7 +124,7 @@ export default function LoginPage() {
               size="md"
               isLoading={submitting}
               className="w-full"
-              rightIcon={<ArrowRight className="h-4 w-4" />}
+              rightIcon={<ArrowRight className="h-4 w-4 text-mint-400" />}
             >
               Ingresar al Centro de Control
             </Button>
@@ -139,14 +139,14 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setEmail('piero@donpiero.pe')}
-                className="text-[11px] px-2.5 py-1 rounded-lg bg-mist hover:bg-forest-100 text-ink-900 border border-edge transition-colors"
+                className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-mist hover:bg-edge/80 text-ink-900 border border-edge transition-colors"
               >
                 Cliente: Barbería Don Piero
               </button>
               <button
                 type="button"
                 onClick={() => setEmail('admin@kipuai.pe')}
-                className="text-[11px] px-2.5 py-1 rounded-lg bg-mist hover:bg-forest-100 text-ink-900 border border-edge transition-colors"
+                className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-mist hover:bg-edge/80 text-ink-900 border border-edge transition-colors"
               >
                 Admin KipuAI (Multi-Empresa)
               </button>

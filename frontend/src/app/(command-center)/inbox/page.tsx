@@ -1,8 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
+  ArrowUpRight,
   Bot,
+  CalendarCheck2,
+  Clock,
   Cpu,
   FileText,
   Flame,
@@ -17,6 +21,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useDashboard } from '@/context/DashboardContext';
 import {
   Badge,
@@ -67,7 +72,23 @@ function checkHandoffStatus(snapshot: DashboardSnapshot, phone: string): boolean
   return false;
 }
 
+// Convierte *negritas* de WhatsApp en <strong> sin inyectar HTML crudo
+function renderWhatsAppText(text: string): React.ReactNode {
+  const parts = text.split(/(\*[^*\n]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <strong key={idx} className="font-semibold">
+          {part.slice(1, -1)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export default function InboxPage() {
+  const { isSuperAdmin } = useAuth();
   const {
     snapshot,
     loading,
@@ -79,7 +100,9 @@ export default function InboxPage() {
   const [filter, setFilter] = useState<'all' | 'handoff' | 'hot'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPhone, setSelectedPhone] = useState<string>('');
-  const [senderMode, setSenderMode] = useState<'HUMAN_AGENT' | 'CUSTOMER_SIM'>('HUMAN_AGENT');
+  const [senderMode, setSenderMode] = useState<'HUMAN_AGENT' | 'CUSTOMER_SIM'>(
+    'HUMAN_AGENT'
+  );
   const [draftText, setDraftText] = useState('');
   const [sending, setSending] = useState(false);
   const [togglingHandoff, setTogglingHandoff] = useState(false);
@@ -88,7 +111,23 @@ export default function InboxPage() {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Construye hilos unificados por teléfono para el rubro activo
+  // Permite abrir un hilo específico desde Leads & CRM (/inbox?phone=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const phoneParam = params.get('phone');
+    if (phoneParam) {
+      setSelectedPhone(phoneParam);
+    }
+  }, []);
+
+  // Si no es SuperAdmin, mantiene siempre el modo de respuesta real
+  useEffect(() => {
+    if (!isSuperAdmin && senderMode !== 'HUMAN_AGENT') {
+      setSenderMode('HUMAN_AGENT');
+    }
+  }, [isSuperAdmin, senderMode]);
+
   const threads = useMemo<ThreadSummary[]>(() => {
     if (!snapshot) return [];
     const verticalMessages = (snapshot.messages || []).filter(
@@ -148,7 +187,6 @@ export default function InboxPage() {
     );
   }, [snapshot]);
 
-  // Selecciona automáticamente el primer hilo disponible
   useEffect(() => {
     if (threads.length === 0) return;
     const exists = threads.some((t) => t.customerPhone === selectedPhone);
@@ -191,6 +229,19 @@ export default function InboxPage() {
     );
   }, [snapshot, activeThread]);
 
+  // Cita confirmada vinculada al teléfono activo
+  const activeBooking = useMemo(() => {
+    if (!snapshot || !activeThread) return null;
+    return (
+      (snapshot.bookings || []).find(
+        (b) =>
+          b.verticalId === snapshot.activeVertical &&
+          b.status === 'CONFIRMED' &&
+          b.customerPhone === activeThread.customerPhone
+      ) || null
+    );
+  }, [snapshot, activeThread]);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [threadMessages.length]);
@@ -208,6 +259,9 @@ export default function InboxPage() {
 
   if (!snapshot || !activeThread) return null;
 
+  const isBarberClientView =
+    !isSuperAdmin && snapshot.activeVertical === 'barberia';
+
   const handoffCount = threads.filter((t) => t.handoffActive).length;
   const hotCount = threads.filter(
     (t) => t.leadTemperature === 'CALIENTE' || (t.leadScore ?? 0) >= 70
@@ -216,7 +270,6 @@ export default function InboxPage() {
   const handleToggleHandoff = async (nextBotActive: boolean) => {
     setTogglingHandoff(true);
     try {
-      // nextBotActive = true significa pausar handoff (active = false)
       await setCustomerHandoff(activeThread.customerPhone, !nextBotActive);
     } finally {
       setTogglingHandoff(false);
@@ -242,7 +295,7 @@ export default function InboxPage() {
 
     setSending(true);
     try {
-      if (senderMode === 'HUMAN_AGENT') {
+      if (senderMode === 'HUMAN_AGENT' || !isSuperAdmin) {
         await sendAgentReply({
           phone: activeThread.customerPhone,
           name: activeThread.customerName,
@@ -262,62 +315,90 @@ export default function InboxPage() {
   };
 
   return (
-    <div className="space-y-4">
-      {/* Cabecera de página */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-3.5rem)]">
+      {/* Cabecera compacta anclada arriba (sin recortes) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h1 className="text-xl font-bold text-ink-900 tracking-tight">
-            Bandeja Multi-Cliente & Human Handoff
+            {isBarberClientView
+              ? 'WhatsApp Live & Atención Manual'
+              : 'Bandeja Multi-Cliente & Human Handoff'}
           </h1>
           <p className="text-xs text-ink-600">
-            {snapshot.config.businessName} · Aislamiento individual por número de WhatsApp
+            {snapshot.config.businessName} · Conversaciones en vivo por número de WhatsApp
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <ToggleSwitch
-            checked={auditMode}
-            onChange={setAuditMode}
-            label="Modo Auditoría Enjambre"
-            description="Ver agentes 0–3, llaves y tokens"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<Plus className="h-3.5 w-3.5" />}
-            onClick={handleCreateTestClient}
-          >
-            Nuevo Hilo Prueba
-          </Button>
-        </div>
+        {isSuperAdmin && (
+          <div className="flex flex-wrap items-center gap-3">
+            <ToggleSwitch
+              checked={auditMode}
+              onChange={setAuditMode}
+              label="Modo Auditoría Enjambre"
+              description="Ver agentes 0–3, llaves y tokens"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<Plus className="h-3.5 w-3.5" />}
+              onClick={handleCreateTestClient}
+            >
+              Nuevo Hilo Prueba
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Contenedor operativo de 3 columnas con altura ajustada al viewport */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-11.5rem)] min-h-[540px]">
+      {/* Contenedor operativo de 3 columnas con scroll interno independiente */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0">
         {/* COLUMNA 1: Lista de Conversaciones (3/12) */}
         <SurfaceCard
           padding="none"
-          className="lg:col-span-3 flex flex-col overflow-hidden"
+          className="lg:col-span-3 flex flex-col overflow-hidden min-h-[380px] lg:min-h-0"
         >
-          <div className="p-3 border-b border-edge space-y-2.5">
+          <div className="p-2.5 border-b border-edge space-y-2 shrink-0">
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar cliente o teléfono..."
               leftAddon={<Search className="h-3.5 w-3.5" />}
             />
-            <SegmentedControl
-              variant="mist"
-              size="sm"
-              className="w-full justify-between"
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { id: 'all', label: 'Todos', badge: threads.length },
-                { id: 'handoff', label: 'Handoff', badge: handoffCount },
-                { id: 'hot', label: 'Calientes', badge: hotCount },
-              ]}
-            />
+
+            {/* Filtro compacto de 3 columnas que nunca corta texto */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-mist border border-edge">
+              {[
+                { id: 'all' as const, label: 'Todos', count: threads.length },
+                { id: 'handoff' as const, label: 'Manual', count: handoffCount },
+                { id: 'hot' as const, label: 'Hot', count: hotCount },
+              ].map((tab) => {
+                const isActive = filter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className={cn(
+                      'px-1.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors min-w-0',
+                      isActive
+                        ? 'bg-forest-950 text-[#F4F8F6] shadow-xs'
+                        : 'text-ink-600 hover:text-ink-900'
+                    )}
+                  >
+                    <span className="truncate">{tab.label}</span>
+                    <span
+                      className={cn(
+                        'font-mono text-[10px] px-1 rounded-full leading-tight tabular-nums shrink-0',
+                        isActive
+                          ? 'bg-mint-400/20 text-mint-400'
+                          : 'bg-surface text-ink-600'
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-edge">
@@ -327,15 +408,25 @@ export default function InboxPage() {
               </div>
             ) : (
               filteredThreads.map((thread) => {
-                const isSelected = thread.customerPhone === activeThread.customerPhone;
+                const isSelected =
+                  thread.customerPhone === activeThread.customerPhone;
+                const hasBooking = (snapshot.bookings || []).some(
+                  (b) =>
+                    b.verticalId === snapshot.activeVertical &&
+                    b.status === 'CONFIRMED' &&
+                    b.customerPhone === thread.customerPhone
+                );
+
                 return (
                   <button
                     key={thread.customerPhone}
                     type="button"
                     onClick={() => setSelectedPhone(thread.customerPhone)}
                     className={cn(
-                      'w-full p-3 text-left transition-colors flex flex-col gap-1.5',
-                      isSelected ? 'bg-forest-100/80' : 'hover:bg-mist/70'
+                      'w-full p-3 text-left transition-colors flex flex-col gap-1 border-l-[3px]',
+                      isSelected
+                        ? 'bg-forest-950/[0.08] border-l-forest-800'
+                        : 'border-l-transparent hover:bg-mist/70'
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -346,6 +437,10 @@ export default function InboxPage() {
                         <Badge tone="warning" dot>
                           MANUAL
                         </Badge>
+                      ) : hasBooking ? (
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-forest-950 text-mint-400 shrink-0">
+                          CITA
+                        </span>
                       ) : thread.leadTemperature === 'CALIENTE' ? (
                         <Badge tone="hot" mono>
                           {thread.leadScore ?? 85}
@@ -361,7 +456,7 @@ export default function InboxPage() {
                       +{thread.customerPhone}
                     </p>
                     <p className="text-[11px] text-ink-600 line-clamp-1">
-                      {thread.lastMessage}
+                      {thread.lastMessage.replace(/\*/g, '')}
                     </p>
                   </button>
                 );
@@ -374,14 +469,14 @@ export default function InboxPage() {
         <SurfaceCard
           padding="none"
           className={cn(
-            'flex flex-col overflow-hidden',
+            'flex flex-col overflow-hidden min-h-[460px] lg:min-h-0',
             inspectorOpen ? 'lg:col-span-6' : 'lg:col-span-9'
           )}
         >
           {/* Cabecera del Chat + Switch Individual de Handoff */}
-          <div className="px-4 py-3 border-b border-edge bg-surface flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-2.5 border-b border-edge bg-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-9 w-9 rounded-full bg-forest-800 text-mint-300 font-bold text-xs flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-full bg-forest-950 text-mint-400 border border-forest-border font-bold text-xs flex items-center justify-center shrink-0">
                 {activeThread.customerName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0">
@@ -393,15 +488,17 @@ export default function InboxPage() {
                     +{activeThread.customerPhone}
                   </span>
                 </div>
-                <p className="text-[11px] text-ink-600">
+                <p className="text-[11px] text-ink-600 truncate">
                   {activeThread.handoffActive
                     ? 'Bot silenciado por 30 min · Atendiendo operador humano'
+                    : isBarberClientView
+                    ? 'Asistente WhatsApp respondiendo automáticamente'
                     : 'Atención autónoma activa (Gemini 2.5 Flash + Reglas)'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <ToggleSwitch
                 checked={!activeThread.handoffActive}
                 disabled={togglingHandoff}
@@ -411,7 +508,7 @@ export default function InboxPage() {
               />
               <IconButton
                 size="sm"
-                label={inspectorOpen ? 'Ocultar inspector BANT' : 'Mostrar inspector BANT'}
+                label={inspectorOpen ? 'Ocultar detalle' : 'Mostrar detalle'}
                 onClick={() => setInspectorOpen((prev) => !prev)}
               >
                 {inspectorOpen ? (
@@ -424,7 +521,7 @@ export default function InboxPage() {
           </div>
 
           {/* Área de Mensajes */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-canvas/55">
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-canvas/65">
             {threadMessages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-ink-400 space-y-1">
                 <Bot className="h-7 w-7 text-forest-800/60" />
@@ -432,7 +529,7 @@ export default function InboxPage() {
                   Sin mensajes registrados en este hilo
                 </p>
                 <p className="text-[11px]">
-                  Usa la barra inferior para simular un cliente o enviar un mensaje.
+                  Escribe abajo para responder directamente al cliente por WhatsApp.
                 </p>
               </div>
             ) : (
@@ -452,7 +549,7 @@ export default function InboxPage() {
                       {isCustomer ? (
                         <User className="h-3 w-3" />
                       ) : isHuman ? (
-                        <Headset className="h-3 w-3 text-amber-600" />
+                        <Headset className="h-3 w-3 text-[#D97706]" />
                       ) : (
                         <Bot className="h-3 w-3 text-forest-800" />
                       )}
@@ -473,19 +570,19 @@ export default function InboxPage() {
 
                     <div
                       className={cn(
-                        'max-w-[84%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-xs border',
+                        'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-xs border break-words',
                         isCustomer
                           ? 'bg-surface border-edge text-ink-900 rounded-tl-sm'
                           : isHuman
-                          ? 'bg-amber-500/15 border-amber-600/30 text-ink-900 rounded-tr-sm'
-                          : 'bg-forest-800 border-forest-700 text-[#F4FAF8] rounded-tr-sm'
+                          ? 'bg-[#D97706]/15 border-[#D97706]/35 text-ink-900 rounded-tr-sm'
+                          : 'bg-forest-950 border-forest-border text-[#F4F8F6] rounded-tr-sm'
                       )}
                     >
-                      {msg.text}
+                      {renderWhatsAppText(msg.text)}
 
-                      {/* Telemetría técnica visible solo en Modo Auditoría */}
-                      {auditMode && (msg.intent || msg.agentUsed) && (
-                        <div className="mt-2 pt-2 border-t border-white/15 flex flex-wrap gap-1.5">
+                      {/* Telemetría técnica visible solo en Modo Auditoría (SuperAdmin) */}
+                      {isSuperAdmin && auditMode && (msg.intent || msg.agentUsed) && (
+                        <div className="mt-2 pt-2 border-t border-mint-400/20 flex flex-wrap gap-1.5">
                           {msg.agentUsed && (
                             <Badge tone="darkMint" mono>
                               <Cpu className="h-2.5 w-2.5" /> {msg.agentUsed}
@@ -519,44 +616,48 @@ export default function InboxPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Consola Inferior de Envío Dual Anclada */}
+          {/* Consola Inferior de Envío Anclada */}
           <form
             onSubmit={handleSendMessage}
             className="p-3 border-t border-edge bg-surface space-y-2 shrink-0"
           >
-            <div className="flex items-center justify-between gap-2">
-              <SegmentedControl
-                variant="mist"
-                size="sm"
-                value={senderMode}
-                onChange={setSenderMode}
-                options={[
-                  { id: 'HUMAN_AGENT', label: 'Responder como Operador' },
-                  { id: 'CUSTOMER_SIM', label: 'Simular Cliente WA' },
-                ]}
-              />
-              {senderMode === 'HUMAN_AGENT' && (
-                <span className="text-[11px] text-ink-400 hidden sm:inline">
-                  Pausa la IA automáticamente por 30 min
-                </span>
-              )}
-            </div>
+            {isSuperAdmin && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SegmentedControl
+                  variant="mist"
+                  size="sm"
+                  value={senderMode}
+                  onChange={setSenderMode}
+                  options={[
+                    { id: 'HUMAN_AGENT', label: 'Responder como Operador' },
+                    { id: 'CUSTOMER_SIM', label: 'Simular Cliente WA' },
+                  ]}
+                />
+                {senderMode === 'HUMAN_AGENT' && (
+                  <span className="text-[11px] text-ink-400 hidden sm:inline">
+                    Pausa la IA automáticamente por 30 min
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               <Input
                 value={draftText}
                 onChange={(e) => setDraftText(e.target.value)}
                 placeholder={
-                  senderMode === 'HUMAN_AGENT'
-                    ? `Escribir respuesta oficial a ${activeThread.customerName}...`
+                  senderMode === 'HUMAN_AGENT' || !isSuperAdmin
+                    ? `Escribir respuesta a ${activeThread.customerName}...`
                     : `Simular mensaje entrante de ${activeThread.customerName}...`
                 }
               />
               <Button
                 type="submit"
-                variant={senderMode === 'HUMAN_AGENT' ? 'primary' : 'dark'}
+                variant={
+                  senderMode === 'HUMAN_AGENT' || !isSuperAdmin ? 'primary' : 'dark'
+                }
                 isLoading={sending}
-                leftIcon={<Send className="h-3.5 w-3.5" />}
+                leftIcon={<Send className="h-3.5 w-3.5 text-mint-400" />}
               >
                 Enviar
               </Button>
@@ -564,55 +665,125 @@ export default function InboxPage() {
           </form>
         </SurfaceCard>
 
-        {/* COLUMNA 3: Inspector Contextual BANT & Resumen Ejecutivo (3/12) */}
+        {/* COLUMNA 3: Inspector Contextual + Cita Vinculada (3/12) */}
         {inspectorOpen && (
           <SurfaceCard
             padding="md"
-            className="lg:col-span-3 flex flex-col justify-between overflow-y-auto space-y-4"
+            className="lg:col-span-3 flex flex-col justify-between overflow-y-auto space-y-3.5 min-h-0"
           >
-            <div className="space-y-4">
+            <div className="space-y-3.5">
+              {/* Estado / Calificación Comercial */}
               <div>
                 <p className="text-[10px] font-mono uppercase tracking-wider text-ink-400">
-                  Calificación Comercial
+                  {isBarberClientView
+                    ? 'Intención de Reserva'
+                    : 'Calificación Comercial'}
                 </p>
-                <div className="flex items-center justify-between mt-1.5">
+                <div className="flex items-center justify-between mt-1.5 gap-2">
                   <span className="text-2xl font-bold font-mono tabular-nums text-ink-900">
                     {activeThread.leadScore ?? 50}
                     <span className="text-xs font-normal text-ink-400">/100</span>
                   </span>
-                  <Badge
-                    tone={
-                      activeThread.leadTemperature === 'CALIENTE'
-                        ? 'hot'
-                        : activeThread.leadTemperature === 'FRIO'
-                        ? 'cold'
-                        : 'warning'
-                    }
-                  >
-                    <Flame className="h-3 w-3" />{' '}
-                    {activeThread.leadTemperature || 'TIBIO'}
-                  </Badge>
+                  {activeBooking ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-950 text-mint-400 text-[10px] font-mono font-bold">
+                      <CalendarCheck2 className="h-3 w-3" /> AGENDADO
+                    </span>
+                  ) : (
+                    <Badge
+                      tone={
+                        activeThread.leadTemperature === 'CALIENTE'
+                          ? 'hot'
+                          : activeThread.leadTemperature === 'FRIO'
+                          ? 'cold'
+                          : 'warning'
+                      }
+                    >
+                      <Flame className="h-3 w-3" />{' '}
+                      {activeThread.leadTemperature || 'TIBIO'}
+                    </Badge>
+                  )}
                 </div>
 
-                {/* Barra de progreso BANT */}
                 <div className="w-full h-2 rounded-full bg-mist mt-2 overflow-hidden border border-edge">
                   <div
-                    className="h-full bg-forest-800 transition-all duration-300"
-                    style={{ width: `${Math.min(100, activeThread.leadScore ?? 50)}%` }}
+                    className={cn(
+                      'h-full transition-all duration-300',
+                      activeBooking
+                        ? 'bg-mint-500'
+                        : activeThread.leadTemperature === 'CALIENTE'
+                        ? 'bg-[#E11D48]'
+                        : 'bg-forest-800'
+                    )}
+                    style={{
+                      width: `${Math.min(100, activeThread.leadScore ?? 50)}%`,
+                    }}
                   />
                 </div>
               </div>
 
-              {/* Resumen Ejecutivo Agente 3 */}
+              {/* Tarjeta de Cita Vinculada (aprovecha el espacio operativo) */}
+              {activeBooking ? (
+                <div className="p-3.5 rounded-xl bg-forest-950 text-[#F4F8F6] border border-forest-border space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-mint-400 font-semibold">
+                      <CalendarCheck2 className="h-3.5 w-3.5" /> Cita Confirmada
+                    </span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-forest-900 text-[#93B5AC] border border-forest-border">
+                      {activeBooking.id}
+                    </span>
+                  </div>
+
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs text-[#E2EFEA]">
+                      <Clock className="h-3.5 w-3.5 text-mint-400" />
+                      <span className="font-mono font-semibold">
+                        {activeBooking.timeSlot}
+                      </span>
+                      <span className="text-[11px] text-[#93B5AC]">
+                        ({activeBooking.date})
+                      </span>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-mint-400 tabular-nums">
+                      {snapshot.config.currency} {activeBooking.price.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <Link
+                    href="/schedule"
+                    className="w-full py-1.5 px-2.5 rounded-lg bg-forest-active hover:bg-forest-800 border border-mint-400/25 text-xs font-semibold text-mint-400 flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    Ver en Agenda <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-mist/60 border border-dashed border-edge space-y-2">
+                  <p className="text-[11px] font-semibold text-ink-900">
+                    Sin cita asignada aún
+                  </p>
+                  <p className="text-[11px] text-ink-600 leading-snug">
+                    Si el cliente confirma horario por chat, aparecerá aquí automáticamente.
+                  </p>
+                  <Link
+                    href="/schedule"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-forest-800 hover:underline"
+                  >
+                    Agendar manualmente <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              )}
+
+              {/* Resumen Ejecutivo */}
               <div className="p-3 rounded-xl bg-mist/80 border border-edge space-y-1.5">
                 <p className="text-[11px] font-bold text-ink-900 flex items-center gap-1.5">
                   <FileText className="h-3.5 w-3.5 text-forest-800" />
-                  Resumen Ejecutivo (Agente 3)
+                  {isBarberClientView
+                    ? 'Resumen del Cliente'
+                    : 'Resumen Ejecutivo (Agente 3)'}
                 </p>
                 <p className="text-xs text-ink-600 leading-relaxed">
                   {activeThread.handoffSummary ||
                     activeThread.bantReason ||
-                    'Prospecto en etapa de exploración de servicios y disponibilidad horaria.'}
+                    'Cliente explorando servicios y horarios disponibles.'}
                 </p>
               </div>
 
@@ -620,13 +791,16 @@ export default function InboxPage() {
               <div className="p-3 rounded-xl bg-mist/50 border border-edge space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-ink-600">Estado del canal:</span>
-                  <Badge tone={activeThread.handoffActive ? 'warning' : 'success'} dot>
+                  <Badge
+                    tone={activeThread.handoffActive ? 'warning' : 'success'}
+                    dot
+                  >
                     {activeThread.handoffActive ? 'Human Handoff' : 'Bot Autónomo'}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-ink-600">Mensajes en hilo:</span>
-                  <span className="font-mono font-semibold text-ink-900">
+                  <span className="font-mono font-semibold text-ink-900 tabular-nums">
                     {threadMessages.length}
                   </span>
                 </div>
@@ -634,9 +808,9 @@ export default function InboxPage() {
             </div>
 
             {activeThread.handoffActive && (
-              <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-600/30 space-y-2">
+              <div className="p-3 rounded-xl bg-[#D97706]/15 border border-[#D97706]/35 space-y-2 shrink-0">
                 <p className="text-[11px] font-semibold text-amber-900 flex items-center gap-1.5">
-                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#D97706]" />
                   Control Manual Activo
                 </p>
                 <Button
